@@ -12,13 +12,11 @@ import ru.ifmo.se.lab.dto.payment.PaymentInputInfo;
 import ru.ifmo.se.lab.dto.payment.PaymentMethodInputInfo;
 import ru.ifmo.se.lab.model.PaymentData;
 import ru.ifmo.se.lab.model.User;
-import ru.ifmo.se.lab.repository.PaymentDataRepository;
 
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
-    private final PaymentDataRepository paymentDataRepository;
     private final List<PaymentProcessor<?, ?>> paymentProcessors;
 
     private final Map<String, PaymentProcessor<?, ?>> paymentProcessorByMethodName = new HashMap<>();
@@ -39,8 +37,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new IllegalArgumentException("Unsupported payment method: " + paymentInputInfo.getPaymentMethod());
         }
 
-        PaymentData paymentData = executeHold(paymentProcessor, user, amount, description, paymentInputInfo);
-        return paymentDataRepository.save(paymentData);
+        return executeHold(paymentProcessor, user, amount, description, paymentInputInfo);
     }
 
     @Override

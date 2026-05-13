@@ -9,12 +9,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import jakarta.annotation.PreDestroy;
@@ -35,8 +31,9 @@ import ru.ifmo.se.lab.model.User;
 import ru.ifmo.se.lab.repository.AccommodationRepository;
 import ru.ifmo.se.lab.repository.BookingRepository;
 import ru.ifmo.se.lab.repository.BookingRequestRepository;
-import ru.ifmo.se.lab.repository.PaymentConfirmationRepository;
 import ru.ifmo.se.lab.repository.UserRepository;
+import ru.ifmo.se.lab.repository.payment.PaymentConfirmationRepository;
+import ru.ifmo.se.lab.repository.payment.PaymentDataRepository;
 import ru.ifmo.se.lab.security.AccessService;
 import ru.ifmo.se.lab.security.SecurityUtils;
 import ru.ifmo.se.lab.service.mail.MailService;
@@ -54,11 +51,11 @@ public class BookingOrchestrationService {
     private final AccommodationRepository accommodationRepository;
     private final UserRepository userRepository;
     private final PaymentConfirmationRepository paymentConfirmationRepository;
+    private final PaymentDataRepository paymentDataRepository;
     private final PaymentService paymentService;
     private final MailService mailService;
     private final AccessService accessService;
 
-    private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final Map<Integer, ScheduledFuture<?>> bookingRequestTimeouts = new ConcurrentHashMap<>();
@@ -95,38 +92,36 @@ public class BookingOrchestrationService {
                 bookingRequestCreateDto.getCheckOut());
         long amount = nights * accommodation.getPricePerNight();
 
-        return transactionTemplate.execute((status) -> {
-            PaymentData paymentData = paymentService.executeHold(
-                    client,
-                    amount,
-                    "Booking request for accommodation %d".formatted(accommodation.getId()),
-                    bookingRequestCreateDto.getPaymentInputInfo());
-            eventPublisher.publishEvent(new BookingHoldExecutedEvent(this, paymentData));
+        PaymentData paymentData = paymentService.executeHold(
+                client,
+                amount,
+                "Booking request for accommodation %d".formatted(accommodation.getId()),
+                bookingRequestCreateDto.getPaymentInputInfo());
 
-            BookingRequest bookingRequest = BookingRequest.builder()
-                    .accommodation(accommodation)
-                    .client(client)
-                    .host(host)
-                    .paymentData(paymentData)
-                    .checkIn(bookingRequestCreateDto.getCheckIn())
-                    .checkOut(bookingRequestCreateDto.getCheckOut())
-                    .messageToHost(bookingRequestCreateDto.getMessageToHost())
-                    .build();
+        try {
+            BookingRequest savedBookingRequest = transactionTemplate.execute((status) -> {
+                PaymentData savedPaymentData = paymentDataRepository.save(paymentData);
+                BookingRequest bookingRequest = BookingRequest.builder()
+                        .accommodation(accommodation)
+                        .client(client)
+                        .host(host)
+                        .paymentDataId(savedPaymentData.getId())
+                        .checkIn(bookingRequestCreateDto.getCheckIn())
+                        .checkOut(bookingRequestCreateDto.getCheckOut())
+                        .messageToHost(bookingRequestCreateDto.getMessageToHost())
+                        .build();
 
-            BookingRequest savedBookingRequest = bookingRequestRepository.save(bookingRequest);
+                return bookingRequestRepository.save(bookingRequest);
+            });
 
             mailService.sendBookingRequestToHost(savedBookingRequest);
-
             scheduleTimeout(savedBookingRequest.getId());
-
             return DtoMapper.toDto(savedBookingRequest);
-        });
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
-    public void handleBookingRequestFailed(BookingHoldExecutedEvent holdExecutedEvent) {
-        log.warn("Cancel payment hold with id=%d".formatted(holdExecutedEvent.getPaymentData().getId()));
-        paymentService.handleCancel(holdExecutedEvent.getPaymentData());
+        } catch (RuntimeException e) {
+            log.warn("Cancel external payment hold after booking request transaction failed");
+            paymentService.handleCancel(paymentData);
+            throw e;
+        }
     }
 
     public void resolveBookingRequest(int bookingRequestId, boolean confirm, String reason) {
@@ -138,9 +133,9 @@ public class BookingOrchestrationService {
         accessService.checkBookingRequestResolveAccess(principal, bookingRequest);
         cancelTimeout(bookingRequestId);
 
-        boolean alreadyConfirmed = paymentConfirmationRepository.findAll().stream()
-                .anyMatch(paymentConfirmation -> paymentConfirmation.getPaymentData().getId() == bookingRequest
-                        .getPaymentData().getId());
+        PaymentData paymentData = findPaymentData(bookingRequest.getPaymentDataId());
+
+        boolean alreadyConfirmed = paymentConfirmationRepository.existsByPaymentDataId(paymentData.getId());
 
         if (alreadyConfirmed) {
             throw new ConflictException("Booking request is already confirmed");
@@ -162,38 +157,42 @@ public class BookingOrchestrationService {
                     .price(price)
                     .build();
 
-            transactionTemplate.executeWithoutResult(status -> {
-                Booking savedBooking = bookingRepository.save(booking);
+            Booking savedBooking = transactionTemplate.execute(status -> {
+                Booking txXavedBooking = bookingRepository.save(booking);
 
                 paymentConfirmationRepository.save(
                         PaymentConfirmation.builder()
-                                .paymentData(bookingRequest.getPaymentData())
-                                .booking(savedBooking)
+                                .paymentData(paymentData)
+                                .bookingId(txXavedBooking.getId())
                                 .build());
 
-                mailService.sendBookingConfirmedToClient(savedBooking);
-                eventPublisher.publishEvent(new BookingConfirmedEmailSentEvent(this, savedBooking.getId(),
-                        savedBooking.getUser().getEmail(), savedBooking.getAccommodation().getId()));
-
-                // throw new RuntimeException("Test capture failed");
-                paymentService.handleCapture(bookingRequest.getPaymentData());
+                return txXavedBooking;
             });
+
+            mailService.sendBookingConfirmedToClient(savedBooking);
+            try {
+                paymentService.handleCapture(paymentData);
+            } catch (RuntimeException e) {
+                mailService.sendCaptureFailedToClient(
+                        savedBooking.getId(),
+                        savedBooking.getUser().getEmail(),
+                        savedBooking.getAccommodation().getId());
+                throw e;
+            }
 
             return;
         }
 
-        paymentService.handleCancel(bookingRequest.getPaymentData());
+        paymentService.handleCancel(paymentData);
         mailService.sendBookingRejectedToClient(bookingRequest, reason);
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
     public void handleCaptureFailed(BookingConfirmedEmailSentEvent captureFailedEvent) {
         log.warn("Capture failed for booking with id=%d".formatted(captureFailedEvent.getBookingId()));
         mailService.sendCaptureFailedToClient(captureFailedEvent.getBookingId(), captureFailedEvent.getUserEmail(),
                 captureFailedEvent.getAccommodationId());
     }
 
-    @Transactional
     public void handleTimeout(int bookingRequestId) {
         BookingRequest bookingRequest = bookingRequestRepository.findById(bookingRequestId).orElse(null);
         if (bookingRequest == null) {
@@ -201,16 +200,15 @@ public class BookingOrchestrationService {
             return;
         }
 
-        boolean alreadyConfirmed = paymentConfirmationRepository.findAll().stream()
-                .anyMatch(paymentConfirmation -> paymentConfirmation.getPaymentData().getId() == bookingRequest
-                        .getPaymentData().getId());
+        boolean alreadyConfirmed = paymentConfirmationRepository.existsByPaymentDataId(bookingRequest.getPaymentDataId());
 
         if (alreadyConfirmed) {
             bookingRequestTimeouts.remove(bookingRequestId);
             return;
         }
 
-        paymentService.handleCancel(bookingRequest.getPaymentData());
+        PaymentData paymentData = findPaymentData(bookingRequest.getPaymentDataId());
+        paymentService.handleCancel(paymentData);
         mailService.sendBookingExpiredToClient(bookingRequest);
         bookingRequestTimeouts.remove(bookingRequestId);
     }
@@ -264,5 +262,11 @@ public class BookingOrchestrationService {
                 bookingRequest.getCheckIn(),
                 bookingRequest.getCheckOut());
         return nights * bookingRequest.getAccommodation().getPricePerNight();
+    }
+
+    private PaymentData findPaymentData(int paymentDataId) {
+        return paymentDataRepository.findById(paymentDataId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "PaymentData with id=%d not found".formatted(paymentDataId)));
     }
 }

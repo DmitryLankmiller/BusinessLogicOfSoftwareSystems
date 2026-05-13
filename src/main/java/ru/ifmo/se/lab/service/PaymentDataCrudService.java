@@ -19,8 +19,8 @@ import ru.ifmo.se.lab.model.AppRole;
 import ru.ifmo.se.lab.model.PaymentData;
 import ru.ifmo.se.lab.model.User;
 import ru.ifmo.se.lab.model.YookassaPaymentData;
-import ru.ifmo.se.lab.repository.PaymentDataRepository;
 import ru.ifmo.se.lab.repository.UserRepository;
+import ru.ifmo.se.lab.repository.payment.PaymentDataRepository;
 import ru.ifmo.se.lab.security.AppPrincipal;
 import ru.ifmo.se.lab.security.SecurityUtils;
 
@@ -59,7 +59,7 @@ public class PaymentDataCrudService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User with id=%d not found".formatted(paymentDataDto.getUserId())));
 
-        PaymentData paymentData = toEntity(paymentDataDto, user);
+        PaymentData paymentData = toEntity(paymentDataDto, user.getId());
         PaymentData savedPaymentData = paymentDataRepository.save(paymentData);
         return DtoMapper.toDto(savedPaymentData);
     }
@@ -75,7 +75,7 @@ public class PaymentDataCrudService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User with id=%d not found".formatted(paymentDataDto.getUserId())));
 
-        paymentData.setUser(user);
+        paymentData.setUserId(user.getId());
         paymentData.setPaymentMethodName(paymentDataDto.getPaymentMethodName());
 
         if (paymentData instanceof YookassaPaymentData yookassaPaymentData
@@ -124,17 +124,17 @@ public class PaymentDataCrudService {
                 : Sort.by(sortBy).descending();
     }
 
-    private PaymentData toEntity(PaymentDataDto paymentDataDto, User user) {
+    private PaymentData toEntity(PaymentDataDto paymentDataDto, int userId) {
         if (paymentDataDto instanceof YookassaPaymentDataDto yookassaPaymentDataDto) {
             return YookassaPaymentData.builder()
-                    .user(user)
+                    .userId(userId)
                     .paymentMethodName(paymentDataDto.getPaymentMethodName())
                     .yookassaPaymentId(yookassaPaymentDataDto.getYookassaPaymentId())
                     .build();
         }
 
         return PaymentData.builder()
-                .user(user)
+                .userId(userId)
                 .paymentMethodName(paymentDataDto.getPaymentMethodName())
                 .build();
     }

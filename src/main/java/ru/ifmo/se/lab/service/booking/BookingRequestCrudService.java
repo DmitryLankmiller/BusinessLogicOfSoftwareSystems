@@ -18,12 +18,11 @@ import ru.ifmo.se.lab.exception.ResourceNotFoundException;
 import ru.ifmo.se.lab.model.Accommodation;
 import ru.ifmo.se.lab.model.AppRole;
 import ru.ifmo.se.lab.model.BookingRequest;
-import ru.ifmo.se.lab.model.PaymentData;
 import ru.ifmo.se.lab.model.User;
 import ru.ifmo.se.lab.repository.AccommodationRepository;
 import ru.ifmo.se.lab.repository.BookingRequestRepository;
-import ru.ifmo.se.lab.repository.PaymentDataRepository;
 import ru.ifmo.se.lab.repository.UserRepository;
+import ru.ifmo.se.lab.repository.payment.PaymentDataRepository;
 import ru.ifmo.se.lab.security.AccessService;
 import ru.ifmo.se.lab.security.SecurityUtils;
 
@@ -118,15 +117,13 @@ public class BookingRequestCrudService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User with id=%d not found".formatted(bookingRequestDto.getHostId())));
 
-        PaymentData paymentData = paymentDataRepository.findById(bookingRequestDto.getPaymentDataId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "PaymentData with id=%d not found".formatted(bookingRequestDto.getPaymentDataId())));
+        requirePaymentDataExists(bookingRequestDto.getPaymentDataId());
 
         BookingRequest bookingRequest = BookingRequest.builder()
                 .accommodation(accommodation)
                 .client(client)
                 .host(host)
-                .paymentData(paymentData)
+                .paymentDataId(bookingRequestDto.getPaymentDataId())
                 .checkIn(bookingRequestDto.getCheckIn())
                 .checkOut(bookingRequestDto.getCheckOut())
                 .messageToHost(bookingRequestDto.getMessageToHost())
@@ -163,14 +160,12 @@ public class BookingRequestCrudService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User with id=%d not found".formatted(bookingRequestDto.getHostId())));
 
-        PaymentData paymentData = paymentDataRepository.findById(bookingRequestDto.getPaymentDataId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "PaymentData with id=%d not found".formatted(bookingRequestDto.getPaymentDataId())));
+        requirePaymentDataExists(bookingRequestDto.getPaymentDataId());
 
         bookingRequest.setAccommodation(accommodation);
         bookingRequest.setClient(client);
         bookingRequest.setHost(host);
-        bookingRequest.setPaymentData(paymentData);
+        bookingRequest.setPaymentDataId(bookingRequestDto.getPaymentDataId());
         bookingRequest.setCheckIn(bookingRequestDto.getCheckIn());
         bookingRequest.setCheckOut(bookingRequestDto.getCheckOut());
         bookingRequest.setMessageToHost(bookingRequestDto.getMessageToHost());
@@ -257,7 +252,7 @@ public class BookingRequestCrudService {
             case "clientId", "client_id" -> Comparator.comparingInt(request -> request.getClient().getId());
             case "hostId", "host_id" -> Comparator.comparingInt(request -> request.getHost().getId());
             case "paymentDataId", "payment_data_id" ->
-                Comparator.comparingInt(request -> request.getPaymentData().getId());
+                Comparator.comparingInt(BookingRequest::getPaymentDataId);
             case "checkIn", "check_in" -> Comparator.comparing(BookingRequest::getCheckIn);
             case "checkOut", "check_out" -> Comparator.comparing(BookingRequest::getCheckOut);
             case "messageToHost", "message_to_host" -> Comparator.comparing(
@@ -265,5 +260,11 @@ public class BookingRequestCrudService {
                     String.CASE_INSENSITIVE_ORDER);
             default -> Comparator.comparingInt(BookingRequest::getId);
         };
+    }
+
+    private void requirePaymentDataExists(int paymentDataId) {
+        if (!paymentDataRepository.existsById(paymentDataId)) {
+            throw new ResourceNotFoundException("PaymentData with id=%d not found".formatted(paymentDataId));
+        }
     }
 }

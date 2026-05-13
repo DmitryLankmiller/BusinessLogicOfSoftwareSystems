@@ -4,11 +4,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,12 +25,11 @@ public class PaymentConfirmation {
     private int id;
 
     @OneToOne
-    @JoinColumn(name = "payment_data_id")
+    @jakarta.persistence.JoinColumn(name = "payment_data_id")
     @NotNull
     private PaymentData paymentData;
 
-    @ManyToOne
-    @JoinColumn(name = "booking_id")
-    @NotNull
-    private Booking booking;
+    @jakarta.persistence.Column(name = "booking_id")
+    @Positive
+    private int bookingId;
 }

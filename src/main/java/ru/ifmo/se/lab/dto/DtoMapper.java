@@ -64,7 +64,7 @@ public class DtoMapper {
                 .accommodationId(bookingRequest.getAccommodation().getId())
                 .clientId(bookingRequest.getClient().getId())
                 .hostId(bookingRequest.getHost().getId())
-                .paymentDataId(bookingRequest.getPaymentData().getId())
+                .paymentDataId(bookingRequest.getPaymentDataId())
                 .checkIn(bookingRequest.getCheckIn())
                 .checkOut(bookingRequest.getCheckOut())
                 .messageToHost(bookingRequest.getMessageToHost())
@@ -75,7 +75,7 @@ public class DtoMapper {
         if (paymentData instanceof YookassaPaymentData yookassaPaymentData) {
             return YookassaPaymentDataDto.builder()
                     .id(yookassaPaymentData.getId())
-                    .userId(yookassaPaymentData.getUser().getId())
+                    .userId(yookassaPaymentData.getUserId())
                     .paymentMethodName(yookassaPaymentData.getPaymentMethodName())
                     .yookassaPaymentId(yookassaPaymentData.getYookassaPaymentId())
                     .build();
@@ -83,7 +83,7 @@ public class DtoMapper {
 
         return PaymentDataDto.builder()
                 .id(paymentData.getId())
-                .userId(paymentData.getUser().getId())
+                .userId(paymentData.getUserId())
                 .paymentMethodName(paymentData.getPaymentMethodName())
                 .build();
     }
@@ -91,7 +91,7 @@ public class DtoMapper {
     public static PaymentDataDto toDto(YookassaPaymentData yookassaPaymentData) {
         return YookassaPaymentDataDto.builder()
                 .id(yookassaPaymentData.getId())
-                .userId(yookassaPaymentData.getUser().getId())
+                .userId(yookassaPaymentData.getUserId())
                 .paymentMethodName(yookassaPaymentData.getPaymentMethodName())
                 .yookassaPaymentId(yookassaPaymentData.getYookassaPaymentId())
                 .build();

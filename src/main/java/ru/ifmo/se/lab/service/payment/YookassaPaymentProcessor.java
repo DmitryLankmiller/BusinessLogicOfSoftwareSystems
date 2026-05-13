@@ -60,7 +60,7 @@ public class YookassaPaymentProcessor implements PaymentProcessor<YookassaPaymen
         log.info(response.toString());
         log.info("============================================");
         return YookassaPaymentData.builder()
-                .user(user)
+                .userId(user.getId())
                 .paymentMethodName(paymentMethodName())
                 .yookassaPaymentId(response.id())
                 .build();
