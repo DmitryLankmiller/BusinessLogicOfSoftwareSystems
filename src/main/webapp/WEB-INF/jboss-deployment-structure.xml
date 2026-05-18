@@ -7,6 +7,8 @@
         <exclusions>
             <module name="org.slf4j"/>
             <module name="org.slf4j.impl"/>
+            <module name="org.jboss.jts"/>
+            <module name="org.wildfly.transaction.client"/>
         </exclusions>
     </deployment>
 </jboss-deployment-structure>

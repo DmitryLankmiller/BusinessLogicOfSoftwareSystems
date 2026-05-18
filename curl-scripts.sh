@@ -1,4 +1,4 @@
-export BASE_URL="http://localhost:8080/api"
+export BASE_URL="http://localhost:8081/api"
 export BASE_URL="http://139.100.194.182:8080/api"
 
 ADMIN_LOGIN="admin"
@@ -9,6 +9,8 @@ ADMIN_ROLE="ADMIN"
 HOST_ROLE="HOST"
 USER_ROLE="USER"
 
+export JSON_HEADER=(-H "Content-Type: application/json")
+
 export TOKEN=$(curl -X POST "$BASE_URL/auth/signin" \
   "${JSON_HEADER[@]}" \
   -d '{
@@ -16,7 +18,6 @@ export TOKEN=$(curl -X POST "$BASE_URL/auth/signin" \
     "password": "admin123"
   }' | jq -r '.token')
 
-export JSON_HEADER=(-H "Content-Type: application/json")
 
 curl -X POST "$BASE_URL/auth/signin" \
   "${JSON_HEADER[@]}" \

@@ -9,12 +9,14 @@ import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -115,6 +117,20 @@ public class GlobalExceptionHandler {
                                                 .build());
         }
 
+        @ExceptionHandler(NoResourceFoundException.class)
+        public ResponseEntity<ErrorResponse> handleNoResourceFound(
+                        NoResourceFoundException ex,
+                        HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                                ErrorResponse.builder()
+                                                .timestamp(Instant.now())
+                                                .status(HttpStatus.NOT_FOUND.value())
+                                                .error(HttpStatus.NOT_FOUND.getReasonPhrase())
+                                                .message(ex.getMessage())
+                                                .path(request.getRequestURI())
+                                                .build());
+        }
+
         @ExceptionHandler(ConflictException.class)
         public ResponseEntity<ErrorResponse> handleConflict(
                         ConflictException ex,
@@ -125,6 +141,20 @@ public class GlobalExceptionHandler {
                                                 .status(HttpStatus.CONFLICT.value())
                                                 .error(HttpStatus.CONFLICT.getReasonPhrase())
                                                 .message(ex.getMessage())
+                                                .path(request.getRequestURI())
+                                                .build());
+        }
+
+        @ExceptionHandler(AuthenticationException.class)
+        public ResponseEntity<ErrorResponse> handleAuthenticationException(
+                        AuthenticationException ex,
+                        HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(
+                                ErrorResponse.builder()
+                                                .timestamp(Instant.now())
+                                                .status(HttpStatus.UNAUTHORIZED.value())
+                                                .error(HttpStatus.UNAUTHORIZED.getReasonPhrase())
+                                                .message("Bad credentials")
                                                 .path(request.getRequestURI())
                                                 .build());
         }

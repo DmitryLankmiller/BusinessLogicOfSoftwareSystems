@@ -73,7 +73,7 @@ wildfly/deployments/lab.war
 /opt/jboss/wildfly/standalone/deployments
 ```
 
-WildFly подхватит новый deployment автоматически. Благодаря `src/main/webapp/WEB-INF/jboss-web.xml` context root установлен в `/`, поэтому API в WildFly доступен по тому же пути:
+WildFly подхватит новый deployment автоматически. Благодаря `src/main/webapp/WEB-INF/jboss-web.xml` context root установлен в `/api`, поэтому API в WildFly доступен по тому же пути:
 
 ```text
 http://localhost:8081/api
